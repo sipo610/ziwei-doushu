@@ -6,6 +6,7 @@ import { resolveAuditedClock,type AuditedClockInput } from '../../lib/ziwei/char
 import { BRANCHES } from '../../lib/ziwei/constants';
 import { annualReading,natalReading,palaceReadingLine,renderReport,type TimingProfile } from '../../lib/ziwei/interpretation/report';
 import { RULEBOOK_VERSION,RULES } from '../../lib/ziwei/interpretation/rules';
+import { DEFAULT_TIMING_PROFILE, TIMING_PROFILES } from '../../lib/ziwei/interpretation/dynamic';
 import type { BirthInfo } from '../../lib/ziwei/types';
 
 const [inputPath,out]=process.argv.slice(2);
@@ -15,13 +16,13 @@ const input:{
   gender:BirthInfo['gender'];
   timezone:string;
   config:ChartOptions;
-  timingProfile:TimingProfile;
+  timingProfile?:TimingProfile;
   lateZishi:'next-day'|'current-day';
   years:number[];
 }=JSON.parse(readFileSync(inputPath,'utf8'));
-const {clock,gender,timezone,config,timingProfile,lateZishi,years}=input;
+const {clock,gender,timezone,config,timingProfile=DEFAULT_TIMING_PROFILE,lateZishi,years}=input;
 if(!timezone||config?.asOfLunarYear===undefined||config.leapMonth===undefined||config.brightnessSchool===undefined
-  ||!Array.isArray(years)||!['fixed-natal','display-time-stem-overlays'].includes(timingProfile)) {
+  ||!Array.isArray(years)||!Object.hasOwn(TIMING_PROFILES,timingProfile)) {
   throw new Error('explicit calendar profile, reference year, timing profile, timezone and report years required');
 }
 const bases=(['clock','mean-solar','apparent-solar'] as const).map(b=>resolveAuditedClock(clock,b,lateZishi));

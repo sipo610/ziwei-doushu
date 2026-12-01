@@ -1,15 +1,11 @@
-import { Lunar } from 'lunar-javascript';
 import { BRANCHES, STEMS } from '../constants';
-import { getSiHuaByStem, getYearBranchIndex, getYearStemIndex } from '../sihua';
-import type { Palace, SiHua, Star, ZiweiChart } from '../types';
-import { getDaXianIndexForYear, isChildhoodYear } from '../yunxian-context';
+import type { Palace, Star, ZiweiChart } from '../types';
 import { infer, type Layer, type TransformPath } from './engine';
 import { RULEBOOK_VERSION, RULE_SCHOOL, RULES } from './rules';
 
-export type TimingProfile = 'fixed-natal' | 'display-time-stem-overlays';
-const HUA: SiHua[] = ['禄', '权', '科', '忌'];
-const DOMAINS = ['personality', 'relationships', 'career', 'wealth', 'health',
-  'family', 'children', 'relocation', 'friends', 'property', 'wellbeing', 'parents'] as const;
+import { buildDynamicFrame, DEFAULT_TIMING_PROFILE, transformPaths, type TimingProfile } from './dynamic';
+import { evaluateTiming, EVENT_DOMAINS } from './temporal';
+export type { TimingProfile } from './dynamic';
 
 export function palaceFacts(chart: ZiweiChart, palace: Palace) {
   const actual = palace.stars.filter(s => s.type === 'major');
@@ -30,71 +26,32 @@ export function palaceReadingLine(chart: ZiweiChart, palace: Palace): string {
   return '空宫。无借星资料。';
 }
 
-function paths(chart: ZiweiChart, layer: Layer, stem: number, sourceBranch: number | null): TransformPath[] {
-  const byStem = getSiHuaByStem(stem);
-  return HUA.map(type => {
-    const star = byStem[type];
-    const locations = chart.palaces.filter(p => p.stars.some(s => s.name === star
-      && (layer !== 'natal' || s.siHua === type)));
-    return { layer, type, star, sourceStem: stem, sourceBranch,
-      targetBranch: locations.length === 1 ? locations[0].branch : null };
-  });
-}
-
 export function natalReading(chart: ZiweiChart) {
-  const natal = paths(chart, 'natal', chart.lunarInfo.yearStem, null);
+  const natal = transformPaths(chart, 'natal', chart.lunarInfo.yearStem, null);
   return {
     rulebookVersion: RULEBOOK_VERSION,
     natal,
     inference: infer(chart, RULES, RULE_SCHOOL, 'natal', natal),
-    eventDomains: DOMAINS.map(domain => ({ domain, status: 'UNKNOWN' as const })),
+    eventDomains: EVENT_DOMAINS.map(domain => ({ domain, status: 'UNKNOWN' as const })),
   };
 }
 
-const asIso = (y: number, m: number, d: number) => [y,m,d].map(v => String(v).padStart(2,'0')).join('-');
-function isoNewYear(year: number) {
-  const solar = Lunar.fromYmd(year, 1, 1).getSolar();
-  return asIso(solar.getYear(), solar.getMonth(), solar.getDay());
+export function annualReading(chart:ZiweiChart,year:number,timingProfile:TimingProfile=DEFAULT_TIMING_PROFILE,asOfDate?:string) {
+  const frame=buildDynamicFrame(chart,year,timingProfile,asOfDate);
+  const natal=natalReading(chart);
+  const linked=natal.inference.conclusions.filter(c=>c.status==='MATCH'&&c.branch===frame.roots.annual)
+    .map(c=>({topic:c.topic,branch:c.branch,ruleIds:c.alternatives.flatMap(a=>a.ruleIds),status:'PALACE_INTERSECTION_ONLY' as const}));
+  const evaluated=evaluateTiming(chart,frame,natal.inference);
+  return {...frame,natalIntersections:linked,ruleMatches:evaluated.traces.filter(t=>t.status==='MATCH'),
+    ruleTraces:evaluated.traces,counterEvidence:evaluated.traces.filter(t=>
+      t.status==='CONFLICT'||t.counters.some(c=>c.state==='PASS')||t.excluded.some(c=>c.state==='PASS')),
+    domains:evaluated.domains,events:[],untestedDomains:natal.eventDomains,
+    uncertainty:'UNKNOWN_NO_VALIDATED_EVENT_PREDICTION'};
 }
-
-export function annualReading(chart: ZiweiChart, year: number, timingProfile: TimingProfile) {
-  if (!Number.isInteger(year) || year < chart.lunarInfo.lunarYear) throw new RangeError('invalid lunar flow year');
-  if (!['fixed-natal','display-time-stem-overlays'].includes(timingProfile)) throw new RangeError('invalid timing profile');
-  const age = year - chart.lunarInfo.lunarYear + 1;
-  const annualBranch = getYearBranchIndex(year);
-  const flowing = chart.palaces.find(p => p.branch === annualBranch);
-  const natal = natalReading(chart);
-  const span = chart.daXians[getDaXianIndexForYear(chart,year)];
-  const decadePalace = chart.palaces.find(p => p.branch === span?.palaceBranch);
-  const overlay = timingProfile === 'display-time-stem-overlays';
-  const decadePaths = overlay && decadePalace ? paths(chart, 'decade', decadePalace.stem, decadePalace.branch) : [];
-  const annualPaths = overlay ? paths(chart,'annual',getYearStemIndex(year),annualBranch) : [];
-  const birth = chart.birthInfo.origInput ?? chart.birthInfo;
-  const birthDate = asIso(birth.year,birth.month,birth.day);
-  const yearStart = isoNewYear(year);
-  const allPaths = [...natal.natal,...decadePaths,...annualPaths];
-  const linked = natal.inference.conclusions.filter(c => c.status === 'MATCH' && c.branch === annualBranch)
-    .map(c => ({ topic:c.topic, branch:c.branch, ruleIds:c.alternatives.flatMap(a=>a.ruleIds),
-      status:'PALACE_INTERSECTION_ONLY' as const }));
-  const opposing = natal.inference.traces.filter(t => t.targetBranch === annualBranch && t.status !== 'MATCH');
-  const evaluated = infer(chart,RULES,RULE_SCHOOL,'annual',allPaths,annualBranch);
-  return {
-    year, age, timingProfile,
-    period: { start: birthDate > yearStart ? birthDate : yearStart, endExclusive: isoNewYear(year+1) },
-    decade: span ? { status:'DECADE' as const, palace:span.palaceName, branch:span.palaceBranch,
-      ageRange:[span.startAge,span.endAge] }
-      : { status:isChildhoodYear(chart,year) ? 'CHILDHOOD_UNVERIFIED' as const : 'UNKNOWN' as const },
-    annualPalace: flowing ? { name:flowing.name, branch:annualBranch } : null,
-    paths:allPaths, natalIntersections:linked, ruleMatches:evaluated.conclusions, ruleTraces:evaluated.traces,
-    counterEvidence:opposing, events:[], untestedDomains:natal.eventDomains,
-    uncertainty:'UNKNOWN_NO_VERIFIED_EVENT_RULE',
-  };
-}
-
 const branchLabel = (branch: number | null) => branch === null ? 'UNKNOWN' : BRANCHES[branch];
 const pathLabel = (p:TransformPath) => p.star+'化'+p.type+'→'+branchLabel(p.targetBranch);
 
-export function renderReport(chart: ZiweiChart,title: string,years: readonly number[],timingProfile:TimingProfile) {
+export function renderReport(chart: ZiweiChart,title: string,years: readonly number[],timingProfile:TimingProfile=DEFAULT_TIMING_PROFILE,asOfDate?:string) {
   const natal = natalReading(chart);
   const date = chart.lunarInfo;
   const lines = [
@@ -117,20 +74,38 @@ export function renderReport(chart: ZiweiChart,title: string,years: readonly num
     const text = hit.status==='MATCH' ? hit.alternatives.map(a=>a.text).join(' ') : '';
     lines.push(`- ${branchLabel(hit.branch)} · ${hit.topic} · ${hit.status}。${text} ${details}`);
   }
-  lines.push('','现实事件领域均为 UNKNOWN。','',
+  lines.push('','领域关联逐年列出；具体事件预测为 UNKNOWN。','',
     '## 农历逐年记录','',
-    '| 农历年 | 虚岁 | 公历范围（末日不含） | 大限 | 流年宫 | 大限四化 | 流年四化 | 交会 / 反证 | 事件 |',
+    '| 农历年 | 虚岁 | 周岁范围 | 公历范围（末日不含） | 大限 | 流年宫 | 大限四化 | 流年四化 | 条目触发 / 反证 |',
     '|---|---:|---|---|---|---|---|---|---|');
   for (const year of years) {
-    const row = annualReading(chart,year,timingProfile);
-    const layer = (name:Layer) => row.paths.filter(p=>p.layer===name).map(pathLabel).join('、') || '—';
+    const row = annualReading(chart,year,timingProfile,asOfDate);
+    const layer = (name:Layer) => row.paths.filter(p=>p.layer===name).map(pathLabel).join('、') || row.transforms[name].status;
     const signals = [
       ...row.natalIntersections.flatMap(c=>c.ruleIds.map(id=>id+'（仅宫位交会）')),
+      ...row.ruleMatches.map(t=>t.ruleId),
       ...row.counterEvidence.map(t=>t.ruleId+' '+t.status),
     ];
     const decade = row.decade.status==='DECADE' ? row.decade.palace+'·'+branchLabel(row.decade.branch) : row.decade.status;
     const annual = row.annualPalace ? row.annualPalace.name+'·'+branchLabel(row.annualPalace.branch) : 'UNKNOWN';
-    lines.push(`| ${year} | ${row.age} | ${row.period.start} 至 ${row.period.endExclusive} | ${decade} | ${annual} | ${layer('decade')} | ${layer('annual')} | ${signals.join('；')||'—'} | UNKNOWN |`);
+    lines.push(`| ${year} | ${row.age} | ${row.solarAge.start}–${row.solarAge.endInclusive} | ${row.period.start} 至 ${row.period.endExclusive} | ${decade} | ${annual} | ${layer('decade')} | ${layer('annual')} | ${signals.join('；')||'无触发'} |`);
+  }
+  lines.push('','## 逐年叠宫、来源及反证','');
+  for(const year of years) {
+    const row=annualReading(chart,year,timingProfile,asOfDate);
+    lines.push(`### ${year} · ${row.period.status}`,'',
+      '三层十二宫（本命 / 大限 / 流年）：'+row.placements.map(p=>p.branchName+' '+p.natal+'/'+(p.decade??row.layers.decade.status)+'/'+p.annual).join('；'),
+      '三方四正：'+Object.entries(row.layers).map(([key,p])=>p.geometry
+        ?key+' '+[p.geometry.branch,...p.geometry.trines,p.geometry.opposite].map(branchLabel).join('、')
+        :key+' '+p.status).join('；'),
+      '流层星曜：'+(row.starTracks.map(s=>s.layer+':'+s.name+'→'+branchLabel(s.branch)).join('、')||'DISABLED_BY_PROFILE'),
+      '四化起干：本命 '+STEMS[row.layers.natal.stem]+'；大限 '+(row.layers.decade.stem===null?row.layers.decade.status:STEMS[row.layers.decade.stem])
+        +'；流年 '+row.layers.annual.stemName+'。每条四化位置与冲照见 JSON 中 paths / relations。',
+      '领域：'+row.domains.map(d=>d.domain+'='+d.status).join('；'),
+      '规则证据：'+row.ruleTraces.map(t=>t.ruleId+'='+t.status+
+        ' ['+[...t.prerequisites,...t.required,...t.excluded,...t.counters].map(c=>c.condition.kind+':'+c.state).join(', ')+']').join('；'),
+      ...row.ruleMatches.map(t=>'- '+t.ruleId+' · '+t.evidenceLevel+' · '+t.interpretation+' 局限：'+t.limitations.join('；')),
+      '流月：'+row.monthly.status+' · '+row.monthly.reason,'');
   }
   return lines.join('\n')+'\n';
 }

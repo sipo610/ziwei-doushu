@@ -9,7 +9,7 @@ export interface Source {
   locator: string;
   original: string | null;
   url: string | null;
-  verification: 'VERIFIED_TEXT' | 'UNVERIFIED';
+  verification: 'VERIFIED_TEXT' | 'DOCUMENTED_METHOD' | 'UNVERIFIED';
 }
 export interface Predicate {
   star: string;
@@ -50,7 +50,7 @@ export interface Trace {
   ruleId: string;
   targetBranch: number;
   source: Source;
-  status: 'MATCH' | 'REJECTED' | 'UNKNOWN' | 'UNVERIFIED' | 'OVERRIDDEN';
+  status: 'MATCH' | 'PARTIAL' | 'REJECTED' | 'UNKNOWN' | 'UNVERIFIED' | 'OVERRIDDEN';
   required: Evidence[];
   excluded: Evidence[];
   overriddenBy?: string;
@@ -150,7 +150,9 @@ export function infer(
       const trace: Trace = { ruleId: rule.id, targetBranch: target.branch, source: rule.source, required, excluded, status: 'MATCH' };
       if (rule.source.verification === 'UNVERIFIED') trace.status = 'UNVERIFIED';
       else if (required.some(e => e.state === 'FAIL') || excluded.some(e => e.state === 'PASS')) trace.status = 'REJECTED';
-      else if ([...required, ...excluded].some(e => e.state === 'UNKNOWN')) trace.status = 'UNKNOWN';
+      else if ([...required, ...excluded].some(e => e.state === 'UNKNOWN')) {
+        trace.status = required.some(e => e.state === 'PASS') ? 'PARTIAL' : 'UNKNOWN';
+      }
       else {
         const winner = matches.find(r => r.overrides.includes(rule.id));
         if (winner) {
