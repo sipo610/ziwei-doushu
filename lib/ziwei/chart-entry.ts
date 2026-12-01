@@ -45,16 +45,18 @@
  * 若手头是夏令时的钟表读数，先用 `clock-adjust.ts` 换成标准时间再传进来。
  */
 
-import { generateChart, type LunarMonthPolicy } from './algorithm';
+import { generateChart, type ChartOptions } from './algorithm';
 import {
   calculateTrueSolarTime,
+  isValidGregorianDate,
+  type TimeBasis,
   resolveZiweiDayOffset,
   shiftGregorianDate,
   type LateZishiRule,
 } from './true-solar-time';
 import type { BirthInfo, ZiweiChart } from './types';
 
-export interface TrueSolarChartOptions {
+export interface TrueSolarChartOptions extends ChartOptions {
   /**
    * 晚子时换日流派，透传给 `resolveZiweiDayOffset`。
    * - `next-day`（默认）：真太阳时 23:00–23:59 按次日排盘（主流口径，与表单路径一致）
@@ -62,8 +64,6 @@ export interface TrueSolarChartOptions {
    * 其余两个值是八字口径，紫微主盘不采用，仅在需要与八字对齐时传入。
    */
   lateZishi?: LateZishiRule;
-  /** 闰月流派口径，直接透传给 `generateChart`。 */
-  leapMonth?: LunarMonthPolicy;
   /**
    * 钟表读数所在时区的标准偏移（分钟，东正西负），如纽约标准时间 -300。
    * `clock.utcOffsetMinutes` 的优先级高于此项；两者都不传时按东八区（480）计算。
@@ -187,5 +187,27 @@ export function generateTrueSolarChart(
   opts: TrueSolarChartOptions = {},
 ): ZiweiChart {
   const resolved = resolveTrueSolarBirthInfo(birthInfo, clock, opts);
-  return generateChart(resolved, { leapMonth: opts.leapMonth });
+  return generateChart(resolved, opts);
+}
+
+export interface AuditedClockInput extends ClockBirthInput {
+  longitude: number;
+  latitude: number;
+  /** Historical offset actually in effect, including DST. */
+  utcOffsetMinutes: number;
+}
+
+export function resolveAuditedClock(input: AuditedClockInput, basis: TimeBasis, lateZishi: 'next-day' | 'current-day') {
+  if (!isValidGregorianDate(input.year, input.month, input.day)
+    || !isValidClock(input.clockHour, input.clockMinute)) throw new RangeError('invalid civil date or time');
+  if (!Number.isFinite(input.longitude) || Math.abs(input.longitude) > 180
+    || !Number.isFinite(input.latitude) || Math.abs(input.latitude) > 90) throw new RangeError('invalid coordinates');
+  if (!Number.isInteger(input.utcOffsetMinutes) || Math.abs(input.utcOffsetMinutes) > 14 * 60) {
+    throw new RangeError('invalid or missing historical UTC offset');
+  }
+  if (!['clock','mean-solar','apparent-solar'].includes(basis)
+    || !['next-day','current-day'].includes(lateZishi)) throw new RangeError('invalid time policy');
+  const timing = calculateTrueSolarTime({ ...input, basis });
+  const chartDate = shiftGregorianDate(input, resolveZiweiDayOffset(timing, lateZishi));
+  return { basis, lateZishi, timing, chartDate, branch: timing.branch };
 }

@@ -1,0 +1,153 @@
+diff --git a/lib/ziwei/algorithm.ts b/lib/ziwei/algorithm.ts
+index db1ce3c..dc5f2fb 100644
+--- a/lib/ziwei/algorithm.ts
++++ b/lib/ziwei/algorithm.ts
+@@ -61,8 +61,17 @@ function parseWuxingJu(name: string): number {
+ }
+
+ // ─── 主函数：生成命盘 ────────────────────────────────────────────
++export function isRealGregorianDay(year: number, month: number, day: number): boolean {
++  if (![year,month,day].every(Number.isInteger)) return false;
++  const date = new Date(Date.UTC(year,month-1,day));
++  return date.getUTCFullYear() === year && date.getUTCMonth() === month-1 && date.getUTCDate() === day;
++}
++
+ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
+   const { year, month, day, hour, gender } = birthInfo;
++  if (!isRealGregorianDay(year,month,day)) throw new RangeError(`nonexistent Gregorian day: ${year}-${month}-${day}`);
++  if (!Number.isInteger(hour) || hour < 0 || hour > 11) throw new RangeError('invalid birth branch');
++  if (gender !== 'male' && gender !== 'female') throw new RangeError('invalid gender');
+
+   // 调用 iztro 排盘
+   const solarDate = `${year}-${month}-${day}`;
+diff --git a/lib/ziwei/db-analysis.ts b/lib/ziwei/db-analysis.ts
+index 6f513f5..5f791a0 100644
+--- a/lib/ziwei/db-analysis.ts
++++ b/lib/ziwei/db-analysis.ts
+@@ -1017,20 +1017,16 @@ function filterGenderContent(text: string, gender: 'male' | 'female'): string {
+ function getPalaceStars(
+   chart: ZiweiChart,
+   palaceName: string,
+-): { palace: Palace; mainStars: Star[]; isLoan: boolean } | null {
++): { palace: Palace; mainStars: Star[]; borrowedFrom: Palace | null } | null {
+   const palace = chart.palaces.find(p => p.name === palaceName);
+   if (!palace) return null;
+
+   const mainStars = palace.stars.filter(s => s.type === 'major');
+-  if (mainStars.length > 0) return { palace, mainStars, isLoan: false };
++  if (mainStars.length > 0) return { palace, mainStars, borrowedFrom: null };
+
+   // 空宫：借对宫
+-  const oppBranch = (palace.branch + 6) % 12;
+-  const oppPalace = chart.palaces.find(p => p.branch === oppBranch);
+-  if (!oppPalace) return { palace, mainStars: [], isLoan: false };
+-
+-  const oppMainStars = oppPalace.stars.filter(s => s.type === 'major');
+-  return { palace, mainStars: oppMainStars, isLoan: true };
++  const borrowedFrom = chart.palaces.find(p => p.branch === (palace.branch + 6) % 12) ?? null;
++  return { palace, mainStars, borrowedFrom };
+ }
+
+ /** 获取三方四正（4个宫位）*/
+@@ -1749,7 +1745,7 @@ export function getTopicAnalysis(
+   const result = getPalaceStars(chart, palaceName);
+   if (!result) return `无法找到${palaceName}相关信息。`;
+
+-  const { palace: mainPalace, mainStars, isLoan } = result;
++  const { palace: mainPalace, mainStars, borrowedFrom } = result;
+   const primaryStar = mainStars[0];
+   const profile = primaryStar ? STAR_DB[primaryStar.name] : null;
+
+@@ -1803,7 +1799,6 @@ export function getTopicAnalysis(
+     const isCoreTopic = SUMMARY_TOPICS.has(topic) || topic === 'personality';
+     const showSummarySection = SUMMARY_TOPICS.has(topic);  // personality 不展示 summary 段
+
+-    const loanNote = isLoan ? `（${palaceName}空宫，借对宫${primaryStar.name}论事）` : '';
+
+     // ── 动态内容优先：命盘关键定制（亮度 + 四化的 topic_mods，仅核心主题）──
+     if (isCoreTopic) {
+@@ -1864,7 +1859,7 @@ export function getTopicAnalysis(
+
+     lines.push(`**【命盘推演】**`);
+     lines.push('');
+-    lines.push(`本宫主星：${loanNote}${mainStarDesc}${topic === 'overview' ? `，${chart.wuxingJuName}` : ''}`);
++    lines.push(`本宫主星：${mainStarDesc}${topic === 'overview' ? `，${chart.wuxingJuName}` : ''}`);
+     lines.push('');
+
+     // 技术性星曜详解
+@@ -1891,7 +1886,9 @@ export function getTopicAnalysis(
+       lines.push(`同宫第二主星：**${s2.name}${s2.siHua ? '化' + s2.siHua : ''}**——${brief}`);
+     }
+   } else {
+-    lines.push(`${palaceName}空宫，需借对宫论事，命格整体以三方四正综合判断。`);
++    const borrowedNames = borrowedFrom?.stars.filter(s => s.type === 'major').map(s => s.name) ?? [];
++    const context = borrowedFrom && borrowedNames.length ? `，借对宫${borrowedFrom.name}：${borrowedNames.join('、')}` : '';
++    lines.push(`${palaceName}空宫${context}。本宫坐守断语：UNKNOWN。`);
+   }
+
+   // ══════════════════════════════════════════════
+diff --git a/scripts/audit-release-regression.ts b/scripts/audit-release-regression.ts
+new file mode 100644
+index 0000000..563e66f
+--- /dev/null
++++ b/scripts/audit-release-regression.ts
+@@ -0,0 +1,17 @@
++import assert from 'node:assert/strict';
++import { generateChart } from '../lib/ziwei/algorithm';
++import { getTopicAnalysis } from '../lib/ziwei/db-analysis';
++
++const birth={year:2008,month:12,day:28,hour:8,gender:'male',longitude:120} as const;
++const c=generateChart(birth);
++for(const [topic,name] of [['wealth','财帛'],['health','疾厄']] as const) {
++  assert.ok(!c.palaces.find(p=>p.name===name)!.stars.some(s=>s.type==='major'));
++  const report=getTopicAnalysis(c,topic);
++  assert.doesNotMatch(report,/同宫第二主星|疾厄宫主星 \*\*天同/);
++  assert.match(report,/借对宫/);
++  assert.match(report,/UNKNOWN/);
++}
++assert.throws(()=>generateChart({...birth,year:1983,month:2,day:29}),RangeError);
++assert.throws(()=>generateChart({...birth,year:1980,month:2,day:30}),RangeError);
++assert.doesNotThrow(()=>generateChart({...birth,year:1980,month:2,day:29}));
++console.log('v3 borrowed-star and Gregorian date regression passed');
+diff --git a/scripts/generate-samples.ts b/scripts/generate-samples.ts
+index 5a8c509..52a4561 100644
+--- a/scripts/generate-samples.ts
++++ b/scripts/generate-samples.ts
+@@ -25,7 +25,7 @@
+
+ import fs from 'node:fs';
+ import path from 'node:path';
+-import { generateChart } from '../lib/ziwei/algorithm';
++import { generateChart, isRealGregorianDay } from '../lib/ziwei/algorithm';
+ import { getTopicAnalysis, type TopicKey } from '../lib/ziwei/db-analysis';
+ import type { BirthInfo } from '../lib/ziwei/types';
+
+@@ -142,7 +142,7 @@ function writeSample(sample: any) {
+ }
+
+ // ─── 主循环 ────────────────────────────────────────────────
+-let ok = 0, fail = 0;
++let ok = 0, fail = 0, invalidDates = 0;
+ const startedAt = Date.now();
+
+ outer: for (const year of space.years)
+@@ -151,6 +151,10 @@ outer: for (const year of space.years)
+       for (const hour of space.hours)
+         for (const gender of space.genders) {
+           if (LIMIT && ok >= LIMIT) break outer;
++          if (!isRealGregorianDay(year,month,day)) {
++            invalidDates++;
++            continue;
++          }
+           try {
+             const birthInfo: BirthInfo = { year, month, day, hour, gender, longitude: 120 };
+             const chart = generateChart(birthInfo);
+@@ -175,5 +179,7 @@ outer: for (const year of space.years)
+
+ closeCurrentShard();
+ const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+-console.log(`\n✓ 完成 ok=${ok} fail=${fail} 用时 ${elapsed}s`);
++console.log(`\n✓ 完成 ok=${ok} fail=${fail} skippedInvalidDateRows=${invalidDates} 用时 ${elapsed}s`);
+ console.log(`输出目录：${OUT}`);
++
++if (fail) process.exitCode = 1;

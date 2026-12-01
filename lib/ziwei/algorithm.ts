@@ -1,3 +1,4 @@
+import { buildStarSiHuaMap } from './sihua';
 /**
  * 紫微斗数排盘算法 — 基于 iztro 开源库
  * https://github.com/SylarLong/iztro
@@ -258,12 +259,13 @@ export function getLunarInfo(
     fourPillarsLunar = [yearGZLunar, monthGZLunar, dayGZ, timeGZ];
   } catch { /* lunar-javascript 接口异常时跳过 */ }
 
+  if (yearStem < 0 || yearBranch < 0) throw new Error('invalid lunar year stem or branch');
   return {
     lunarYear: effective.lunarYear,
     lunarMonth: effective.lunarMonth,
     lunarDay: effective.lunarDay,
-    yearStem: yearStem >= 0 ? yearStem : 0,
-    yearBranch: yearBranch >= 0 ? yearBranch : 0,
+    yearStem,
+    yearBranch,
     isLeapMonth: effective.isLeapMonth,
     fourPillars,
     fourPillarsLunar,
@@ -299,7 +301,7 @@ function extractRawBrightness(b?: string): import('./types').StarBrightness | un
   if (!b) return undefined;
   const valid: import('./types').StarBrightness[] = ['庙', '旺', '得', '利', '平', '不', '闲', '陷', '地'];
   for (const x of valid) {
-    if (b.includes(x)) return x;
+    if (b === x) return x;
   }
   return undefined;
 }
@@ -333,7 +335,7 @@ function parseWuxingJu(name: string): number {
   if (name.includes('四')) return 4;
   if (name.includes('五')) return 5;
   if (name.includes('六')) return 6;
-  return 3;
+  throw new Error(`unknown five-elements class: ${name}`);
 }
 
 // ─── 主函数：生成命盘 ────────────────────────────────────────────
@@ -362,10 +364,7 @@ function relocateStar(palaces: Palace[], name: string, targetBranch: number): vo
   const target = palaces.find((p) => p.branch === targetBranch);
   if (target) {
     target.stars.push(moved);
-    // ★ 2026-06-20 天魁天钺换位（默认派 KY1）后,亮度仍是 iztro 旧宫位算的（错位）。按新宫地支重算亮度。
-    const rb = schoolStarBrightness(moved.name, targetBranch, currentBrightSchool);
-    moved.brightnessRaw = extractRawBrightness(rb);
-    moved.brightness = rb ? mapBrightness(rb) : undefined;
+
   }
 }
 
@@ -391,13 +390,7 @@ export function schoolDahaoBranch(yearBranch: number): number {
 function pushNatalStar(palaces: Palace[], branch: number, name: string): void {
   const target = palaces.find((p) => p.branch === branch);
   if (!target || target.stars.some((s) => s.name === name)) return;
-  const rb = schoolStarBrightness(name, branch, currentBrightSchool);
-  target.stars.push({
-    name,
-    type: mapStarType(name, ''),
-    brightness: rb ? mapBrightness(rb) : undefined,
-    brightnessRaw: extractRawBrightness(rb),
-  });
+  target.stars.push({ name, type: mapStarType(name, '') });
 }
 
 function applySchoolDahao(palaces: Palace[], yearBranch: number): void {
@@ -416,11 +409,7 @@ function applySchoolJiekong(palaces: Palace[], yearStem: number): void {
       if (s.name === '截路') s.name = '截空';
       else if (s.name === '空亡') s.name = '副截';
       else continue;
-      // ★ 2026-10-20 改名后按新名字补亮度：iztro 原名查不到亮度，阳干年（不换宫、下面直接 return）
-      //   截空 / 副截一直留白，主流排盘默认口径是有亮度的（真盘：丙寅 辰截空=陷、巳副截=庙）。阴干换宫后下面再按新宫重算。
-      const rb = schoolStarBrightness(s.name, p.branch, currentBrightSchool);
-      s.brightness = rb ? mapBrightness(rb) : undefined;
-      s.brightnessRaw = extractRawBrightness(rb);
+
     }
   }
   if (yearStem % 2 === 0) return;
@@ -432,12 +421,6 @@ function applySchoolJiekong(palaces: Palace[], yearStem: number): void {
   if (!jieStar || !fuStar) return;
   jie.stars = jie.stars.filter((s) => s !== jieStar);
   fu.stars = fu.stars.filter((s) => s !== fuStar);
-  const rbJ = schoolStarBrightness('截空', fu.branch, currentBrightSchool);
-  const rbF = schoolStarBrightness('副截', jie.branch, currentBrightSchool);
-  jieStar.brightness = rbJ ? mapBrightness(rbJ) : undefined;
-  jieStar.brightnessRaw = extractRawBrightness(rbJ);
-  fuStar.brightness = rbF ? mapBrightness(rbF) : undefined;
-  fuStar.brightnessRaw = extractRawBrightness(rbF);
   fu.stars.push(jieStar);
   jie.stars.push(fuStar);
 }
@@ -450,9 +433,15 @@ function applySchoolFuxun(palaces: Palace[]): void {
   pushNatalStar(palaces, fu, '副旬');
 }
 
+export interface ChartOptions {
+  leapMonth?: LunarMonthPolicy;
+  brightnessSchool?: SchoolBrightnessKind;
+  /** Explicit lunar reference year for reproducible age and current-limit fields. */
+  asOfLunarYear?: number;
+}
 export function generateChart(
   birthInfo: BirthInfo,
-  opts?: { leapMonth?: LunarMonthPolicy },
+  opts?: ChartOptions,
 ): ZiweiChart {
   const { year, month, day, hour, gender } = birthInfo;
   if (!Number.isInteger(hour) || hour < 0 || hour > 11) {
@@ -471,6 +460,14 @@ export function generateChart(
     probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day
   ) {
     throw new RangeError(`solar date does not exist: ${year}-${month}-${day}`);
+  }
+  const selectedBrightness = opts?.brightnessSchool ?? currentBrightSchool;
+  if (!['default', 'QS', 'XD1', 'XD2', 'ZZ'].includes(selectedBrightness)) {
+    throw new RangeError(`unknown brightnessSchool: ${selectedBrightness}`);
+  }
+  const brightnessSchool = selectedBrightness === 'default' ? 'QS' : selectedBrightness;
+  if (opts?.asOfLunarYear !== undefined && !Number.isInteger(opts.asOfLunarYear)) {
+    throw new RangeError('asOfLunarYear must be an integer lunar year');
   }
   const iztroGender = gender === 'male' ? '男' : '女';
 
@@ -511,48 +508,19 @@ export function generateChart(
     const branch = BRANCHES.indexOf(p.earthlyBranch as string);
     const stem   = STEMS.indexOf(p.heavenlyStem as string);
 
+    if (branch < 0 || stem < 0) throw new Error('invalid palace branch or stem from iztro');
     // 合并所有星：主星 + 次星 + 杂耀
     const allStars: Star[] = [
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ...(p.majorStars ?? []).map((s: any) => {
-        // ★ 2026-06-20 全套对齐主流排盘口径:亮度统一查 SB_[currentBrightSchool] 表(全书派默认),不再用 iztro/善本表
-        const rb = schoolStarBrightness(s.name as string, branch, currentBrightSchool);
-        return {
-          name:          s.name as string,
-          type:          'major' as const,
-          brightness:    rb ? mapBrightness(rb) : undefined,
-          brightnessRaw: extractRawBrightness(rb),
-          siHua:         s.mutagen as Star['siHua'],
-        };
-      }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ...(p.minorStars ?? []).map((s: any) => {
-        // ★ 2026-06-20 辅星(左辅右弼天魁天钺禄存天马) + 煞星(火铃羊陀空劫) 同走 SB 表(同一套映射/索引)
-        const rb = schoolStarBrightness(s.name as string, branch, currentBrightSchool);
-        return {
-          name:          s.name as string,
-          type:          mapStarType(s.name as string, s.type as string),
-          brightness:    rb ? mapBrightness(rb) : undefined,
-          brightnessRaw: extractRawBrightness(rb),
-          siHua:         s.mutagen as Star['siHua'],
-        };
-      }),
-      // ★ 之前 adjectiveStars 全部强制 type='minor'，绕过了 mapStarType，
-      //   导致红鸾/天喜（lucky）、天刑/天哭（sha）等被错分类。改成走映射函数，
-      //   让所有星正确按性质分到 lucky / sha / minor 三类，UI 也能正常分区显示
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ...(p.adjectiveStars ?? []).map((s: any) => {
-        // ★ 2026-06-20 杂耀亮度对齐主流排盘口径：行号 = SB 亮度表 ID（SCHOOL_STAR_ID_TO_NAME 反查），
-        //   落宫沿用 iztro（与金标准盘一致），金标准盘 24/24 验证。名字不在表里的杂耀 → undefined（留白，同现状）。
-        const rb = schoolStarBrightness(s.name as string, branch, currentBrightSchool);
-        return {
-          name:          s.name as string,
-          type:          mapStarType(s.name as string, (s.type as string) ?? ''),
-          brightness:    rb ? mapBrightness(rb) : undefined,
-          brightnessRaw: extractRawBrightness(rb),
-          siHua:         s.mutagen as Star['siHua'],
-        };
-      }),
+      ...(p.majorStars ?? []).map((s: {name: string}) => ({
+        name: s.name, type: 'major' as const,
+      })),
+      ...(p.minorStars ?? []).map((s: {name: string; type: string}) => ({
+        name: s.name, type: mapStarType(s.name, s.type),
+      })),
+      ...(p.adjectiveStars ?? []).map((s: {name: string; type?: string}) => ({
+        name: s.name, type: mapStarType(s.name, s.type ?? ''),
+      })),
     ];
 
     // ★ 2026-06-20 对齐主流排盘口径：默认口径把「岁前12神/将前12神」里的特定神煞当本命星显示
@@ -567,8 +535,8 @@ export function generateChart(
 
     const range = p.decadal?.range;
     return {
-      branch:        branch >= 0 ? branch : 0,
-      stem:          stem >= 0 ? stem : 0,
+      branch,
+      stem,
       name:          p.name as string,
       stars:         allStars,
       daXianAge:     range ? [range[0], range[1]] as [number, number] : undefined,
@@ -582,18 +550,11 @@ export function generateChart(
   const yearStemCn = (astrolabe.rawDates?.chineseDate?.yearly?.[0]) as string | undefined;
   if (yearStemCn) applySchoolKuiyue(palaces, yearStemCn);
 
-  // ── 当前年龄 & 大限 ──
-  // ★ 用 iztro horoscope.age.nominalAge（中国虚岁口径，与 daXianAge 范围一致）
-  // 旧实现 `currentYear - year` 是年份差（少 1），导致大限边界年份错位 → 用户感觉
-  // "大限没走对，似乎还在走上一个大限"。统一用 iztro 自身口径修复。
-  let currentAge: number;
-  try {
-    const horo = (astrolabe as unknown as { horoscope: () => { age: { nominalAge: number } } }).horoscope();
-    currentAge = horo.age.nominalAge;
-  } catch {
-    // fallback：iztro 接口异常时回退到虚岁推导
-    currentAge = new Date().getFullYear() - year + 1;
-  }
+  const lunarInfo = getLunarInfo(year, month, day, hour, leapMode);
+  const currentAge = opts?.asOfLunarYear === undefined
+    ? astrolabe.horoscope().age.nominalAge
+    : opts.asOfLunarYear - lunarInfo.lunarYear + 1;
+  if (!Number.isInteger(currentAge)) throw new Error('invalid nominal age from iztro');
 
   palaces.forEach(p => {
     if (p.daXianAge && currentAge >= p.daXianAge[0] && currentAge <= p.daXianAge[1]) {
@@ -624,7 +585,10 @@ export function generateChart(
 
   // ── 紫微星位置 ──
   const ziweiPalace = palaces.find(p => p.stars.some(s => s.name === '紫微' && s.type === 'major'));
-  const ziweiPos    = ziweiPalace?.branch ?? 0;
+  if (mingGongBranch < 0 || shenGongBranch < 0 || !ziweiPalace || new Set(palaces.map(p => p.branch)).size !== 12) {
+    throw new Error('invalid palace topology from iztro');
+  }
+  const ziweiPos = ziweiPalace.branch;
 
   // ── 大限数组（倪师《天纪》正统：四化永远固定，大限只看宫位移动）──
   // 不再生成 daXians[].siHua / stemIndex / stemName（飞星派字段已下线）
@@ -644,13 +608,23 @@ export function generateChart(
     dx => currentAge >= dx.startAge && currentAge <= dx.endAge,
   );
 
-  // ── 农历信息（含节气四柱）──
-  const lunarInfo = getLunarInfo(year, month, day, hour, leapMode);
-
   // ★ 2026-08-14 金标准盘核对：截空/副截阴干对调 + 年支大耗 + 旬空成对副旬
   applySchoolJiekong(palaces, lunarInfo.yearStem);
   applySchoolDahao(palaces, lunarInfo.yearBranch);
   applySchoolFuxun(palaces);
+
+  // Read the brightness table once per final star position and name.
+  const natalTransforms = buildStarSiHuaMap(lunarInfo.yearStem);
+  for (const palace of palaces) {
+    for (const star of palace.stars) {
+      const raw = extractRawBrightness(schoolStarBrightness(star.name, palace.branch, brightnessSchool));
+      if (raw) {
+        star.brightnessRaw = raw;
+        star.brightness = mapBrightness(raw);
+      }
+      if (Object.hasOwn(natalTransforms, star.name)) star.siHua = natalTransforms[star.name];
+    }
+  }
 
   // ── 命主 / 身主 / 阴阳性别 ──
   const mingZhu = calcMingZhu(mingGongBranch >= 0 ? mingGongBranch : 0);
@@ -659,9 +633,13 @@ export function generateChart(
 
   return {
     birthInfo: chartBirthInfo,
+    calculationProfile: {
+      brightnessSchool, leapMonth: leapMode, yearBoundary: 'lunar-new-year',
+      natalTransformTable: 'upstream-default', asOfLunarYear: opts?.asOfLunarYear,
+    },
     lunarInfo,
-    mingGongBranch: mingGongBranch >= 0 ? mingGongBranch : 0,
-    shenGongBranch: shenGongBranch >= 0 ? shenGongBranch : 0,
+    mingGongBranch,
+    shenGongBranch,
     wuxingJu,
     wuxingJuName,
     ziweiPos,

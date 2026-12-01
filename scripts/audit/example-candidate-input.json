@@ -1,0 +1,12 @@
+{
+  "clock": {
+    "year": 2000, "month": 1, "day": 20, "clockHour": 17, "clockMinute": 30,
+    "longitude": 113, "latitude": 23, "utcOffsetMinutes": 480
+  },
+  "timezone": "Asia/Shanghai",
+  "gender": "male",
+  "config": { "brightnessSchool": "QS", "leapMonth": "split", "asOfLunarYear": 2026 },
+  "lateZishi": "next-day",
+  "timingProfile": "display-time-stem-overlays",
+  "years": [1999, 2000, 2026]
+}

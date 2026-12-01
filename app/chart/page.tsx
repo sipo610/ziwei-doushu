@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import BirthForm from '@/components/BirthForm';
 import ChartBoard from '@/components/ChartBoard';
-import InsightPanel from '@/components/InsightPanel';
+import AuditedReading from '@/components/AuditedReading';
 import { generateChart } from '@/lib/ziwei/algorithm';
 import type { BirthInfo, ZiweiChart, Palace } from '@/lib/ziwei/types';
 
@@ -19,6 +19,7 @@ import type { BirthInfo, ZiweiChart, Palace } from '@/lib/ziwei/types';
 export default function ChartPage() {
   const [chart, setChart] = useState<ZiweiChart | null>(null);
   const [selectedPalace, setSelectedPalace] = useState<Palace | null>(null);
+  const [timeUnknown,setTimeUnknown] = useState(false);
 
   // ── 未起盘：展示出生信息表单 ──
   if (!chart) {
@@ -30,7 +31,11 @@ export default function ChartPage() {
           <br />
           （本页为引擎 Demo，完整商业版界面不在开源范围；排盘内核完全开放。）
         </p>
-        <BirthForm onSubmit={(info: BirthInfo) => setChart(generateChart(info))} />
+        {timeUnknown && <p role="status">UNKNOWN · 出生时辰不详，无法生成唯一命盘。</p>}
+        <BirthForm onSubmit={(info: BirthInfo) => {
+          setTimeUnknown(info.timeUnknown === true);
+          if (!info.timeUnknown) setChart(generateChart(info));
+        }} />
       </main>
     );
   }
@@ -56,7 +61,7 @@ export default function ChartPage() {
         }}
       >
         <ChartBoard chart={chart} onPalaceSelect={setSelectedPalace} />
-        <InsightPanel chart={chart} selectedPalace={selectedPalace} />
+        <AuditedReading chart={chart} selectedPalace={selectedPalace} />
       </div>
     </main>
   );

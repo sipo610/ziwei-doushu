@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { searchClassics, getParagraphById } from '@/lib/classics';
 
 export const metadata = {
-  title: '搜索 · 古籍原典库',
+  title: '搜索 · 传统资料库',
 };
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -38,7 +38,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             「{q || '（空）'}」
           </h1>
           <div style={{ fontSize: '12px', color: 'var(--tx-3)', marginTop: '8px' }}>
-            共找到 <strong style={{ color: 'var(--ac)' }}>{hits.length}</strong> 条古籍原文匹配
+            共找到 <strong style={{ color: 'var(--ac)' }}>{hits.length}</strong> 条资料摘编匹配（UNVERIFIED）
           </div>
         </div>
 

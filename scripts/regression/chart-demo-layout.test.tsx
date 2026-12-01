@@ -10,7 +10,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import ChartBoard from '../../components/ChartBoard';
-import InsightPanel from '../../components/InsightPanel';
+import AuditedReading from '../../components/AuditedReading';
 import TimeNav from '../../components/TimeNav';
 import { generateChart } from '../../lib/ziwei/algorithm';
 
@@ -30,7 +30,7 @@ const stubRequire = (name: string) => {
     return [i < state.length ? state[i] : typeof initial === 'function' ? initial() : initial, () => {}];
   } };
   if (name === '@/components/ChartBoard') return { default: ChartBoard };
-  if (name === '@/components/InsightPanel') return { default: InsightPanel };
+  if (name === '@/components/AuditedReading') return { default: AuditedReading };
   if (name === '@/components/TimeNav') return { default: TimeNav };
   if (name === '@/components/BirthForm') return { default: () => null };
   if (name === '@/lib/ziwei/algorithm') return { generateChart };
@@ -45,7 +45,7 @@ const panelClass = html.match(/class="([^"]*card-glass[^"]*)"/g)?.find(x => x.in
 assert.ok(panelClass.includes('h-[min(44rem,80dvh)]'), 'panel must have a viewport-bounded height');
 assert.ok(panelClass.includes('min-h-0') && panelClass.includes('min-w-0'));
 assert.match(html, /class="[^"]*overflow-y-auto[^"]*overscroll-contain[^"]*min-h-0/,
-  'history must remain the scrollable flex child');
+  'evidence must remain the scrollable flex child');
 assert.equal((html.match(/class="flex-shrink-0 /g) ?? []).length, 2,
-  'topic and input bars must not shrink with the message history');
+  'heading and event status must stay visible');
 console.log('Chart demo has one real time navigation and bounded-panel/scroll-child styles');

@@ -41,6 +41,7 @@ for (const [h, mi, lon, expected, label] of cases) {
 }
 
 const unknown = formToBirthInfo({ ...formAt('23', '30', 100), unknownTime: true });
+assert.equal(unknown.timeUnknown, true);
 assert.deepEqual(pick(unknown), { year: 2000, month: 1, day: 31, hour: 0 }, '时辰不详不换日');
 
 for (const longitude of [0, -180, 180, 120, 116.4]) {

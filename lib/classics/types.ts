@@ -10,7 +10,7 @@ export interface Paragraph {
   id: string;
   /** 段落序号（章节内） */
   idx: number;
-  /** 段落原文（古文） */
+  /** 站内摘编文本，未逐段核对刊本 */
   text: string;
   /** 现代翻译（可选，未来填充） */
   translation?: string;
@@ -49,6 +49,6 @@ export interface SearchHit {
   paragraphId: string;
   /** 高亮片段（含 <mark> 标签） */
   snippet: string;
-  /** 原文 */
+  /** 站内摘编文本 */
   text: string;
 }

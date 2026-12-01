@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ book: str
   if (!result) return {};
   return {
     title: `${result.chapter.title} · 《${result.book.title}》· 紫微斗数古籍`,
-    description: result.chapter.subtitle || `《${result.book.title}》${result.chapter.title}原文`,
+    description: result.chapter.subtitle || `《${result.book.title}》${result.chapter.title}摘编（UNVERIFIED）`,
   };
 }
 
@@ -55,6 +55,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ book: 
           <h1 style={{ fontSize: 'clamp(24px, 3.5vw, 36px)', fontWeight: 700, color: 'var(--tx-0)', letterSpacing: '0.15em', marginBottom: '8px' }}>
             {chapter.title}
           </h1>
+          <p>UNVERIFIED · 站内摘编未逐段校对，不能作为原文引证。</p>
           {chapter.subtitle && (
             <div style={{ fontSize: '13px', color: 'var(--tx-2)', letterSpacing: '0.1em' }}>
               {chapter.subtitle}

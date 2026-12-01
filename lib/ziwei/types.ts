@@ -4,6 +4,7 @@ export interface BirthInfo {
   day: number;       // Gregorian day
   hour: number;      // 时辰 branch index (0=子, 1=丑, ... 11=亥)
   gender: 'male' | 'female';
+  timeUnknown?: true;
   name?: string;
   province?: string;   // 出生省份
   city?: string;       // 出生城市
@@ -105,6 +106,13 @@ export interface DaXian {
 
 export interface ZiweiChart {
   birthInfo: BirthInfo;
+  calculationProfile?: {
+    brightnessSchool: string;
+    leapMonth: string;
+    yearBoundary: 'lunar-new-year';
+    natalTransformTable: 'upstream-default';
+    asOfLunarYear?: number;
+  };
   lunarInfo: LunarInfo;
   mingGongBranch: number;    // 命宫地支
   shenGongBranch: number;    // 身宫地支

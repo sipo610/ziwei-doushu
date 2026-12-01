@@ -18,9 +18,12 @@ export interface GregorianDate {
 
 export type LateZishiRule = 'next-day' | 'current-day' | 'all-current' | 'day-cur-time-next';
 
+export type TimeBasis = 'clock' | 'mean-solar' | 'apparent-solar';
+
 export interface TrueSolarTimeInput extends GregorianDate {
   clockHour: number;
   clockMinute: number;
+  basis?: TimeBasis;
   /** 未提供经度时保持原钟表时间，不做真太阳时校正。 */
   longitude?: number;
   /** 钟表时间所在时区的标准偏移（分钟，东正西负）；不传 = 北京时间 480（国内、老数据） */
@@ -102,11 +105,11 @@ export function branchFromSolarMinutes(normalizedMinutes: number): number {
 
 export function calculateTrueSolarTime(input: TrueSolarTimeInput): TrueSolarTimeResult {
   const dateValid = isValidGregorianDate(input.year, input.month, input.day);
-  const corrected = input.longitude !== undefined && Number.isFinite(input.longitude);
+  const corrected = input.basis !== 'clock' && input.longitude !== undefined && Number.isFinite(input.longitude);
   // 中央经线 = 时区偏移 / 4（480 分钟 → 120°）；国内仍是原式 (经度 − 120) × 4，结果逐位不变
   const meridian = input.utcOffsetMinutes !== undefined && Number.isFinite(input.utcOffsetMinutes) ? input.utcOffsetMinutes / 4 : 120;
   const longitudeCorrectionMinutes = corrected ? (input.longitude! - meridian) * 4 : 0;
-  const eot = corrected && dateValid
+  const eot = corrected && dateValid && input.basis !== 'mean-solar'
     ? equationOfTimeMinutes(input.year, input.month, input.day, input.clockHour, input.clockMinute)
     : 0;
   const totalCorrectionMinutes = longitudeCorrectionMinutes + eot;

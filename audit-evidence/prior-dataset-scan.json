@@ -1,0 +1,21 @@
+{
+  "provenance": "Aggregate results observed during the prior audit. These full data scans were not repeated for the reconstructed delivery.",
+  "v3": {
+    "release": "v3.0-samples",
+    "shards": 720,
+    "rows": 518400,
+    "nonexistentCivilDates": 2520,
+    "wealthEmptyWithSecondOccupant": 85204,
+    "healthEmptyWithSecondOccupant": 85224,
+    "joinedSha256": "21fe90f8737931c63397f38e419bbba6e839b7f8318440ccb747f9bb3e9b1870"
+  },
+  "v4": {
+    "release": "v4.0-13d",
+    "contentVersion": "ca268829f7a9",
+    "engine": "c25dd495 (site repository)",
+    "shards": 77,
+    "rows": 674976,
+    "verifiedUtf16Lengths": 8774688,
+    "rawBytes": 56577041818
+  }
+}
