@@ -4,13 +4,29 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { ZiweiChart, Palace, Star } from '@/lib/ziwei/types';
 import { BRANCHES, STEMS } from '@/lib/ziwei/constants';
 import { boshiShenName, jiangQianShenName, suiQianShenName } from '@/lib/ziwei/shier-shen';
+import { civilIso, lunarNewYear } from '@/lib/ziwei/interpretation/dynamic';
+import { calendarBirthYear } from '@/lib/ziwei/yunxian-context';
 import PalaceCell from './PalaceCell';
 import TimeNav, { type TimeView, getYearStemIndex, buildSiHuaOverlay } from './TimeNav';
+
+export interface ChartTimeSelection {
+  view: TimeView;
+  year: number;
+}
+
+export function firstChartTime(chart: ZiweiChart, now = new Date()): ChartTimeSelection {
+  const year = now.getFullYear();
+  const today = civilIso(year, now.getMonth() + 1, now.getDate());
+  return { view: 'mingpan', year: Math.max(calendarBirthYear(chart), Math.min(2099,
+    today < lunarNewYear(year) ? year - 1 : year)) };
+}
 
 interface ChartBoardProps {
   chart: ZiweiChart;
   onStarSelect?: (star: Star, palace: Palace) => void;
-  onPalaceSelect?: (palace: Palace) => void;
+  onPalaceSelect?: (palace: Palace | null) => void;
+  timeSelection?: ChartTimeSelection;
+  onTimeSelection?: (time: ChartTimeSelection) => void;
   onSiHuaClick?: (starName: string, siHua: string, view: TimeView) => void;
 }
 
@@ -53,10 +69,12 @@ function getSanFangSiZheng(branch: number): [number, number, number, number] {
 
 const ANIMATION_ORDER = [5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4];
 
-export default function ChartBoard({ chart, onStarSelect, onPalaceSelect, onSiHuaClick }: ChartBoardProps) {
+export default function ChartBoard({ chart, onStarSelect, onPalaceSelect, onSiHuaClick, timeSelection, onTimeSelection }: ChartBoardProps) {
+  const lunarDate = chart.lunarInfo.rawCalendarDate ?? chart.lunarInfo;
   const [selectedBranch, setSelectedBranch] = useState<number | null>(null);
-  const [timeView, setTimeView] = useState<TimeView>('mingpan');
-  const [liunianYear, setLiunianYear] = useState<number>(new Date().getFullYear());
+  const [localTime, setLocalTime] = useState(() => firstChartTime(chart));
+  const { view: timeView, year: liunianYear } = timeSelection ?? localTime;
+  const selectTime = onTimeSelection ?? setLocalTime;
 
   const palaceMap: Record<number, Palace> = {};
   chart.palaces.forEach(p => { palaceMap[p.branch] = p; });
@@ -85,10 +103,7 @@ export default function ChartBoard({ chart, onStarSelect, onPalaceSelect, onSiHu
   const handlePalaceClick = (branch: number) => {
     const isDeselecting = selectedBranch === branch;
     setSelectedBranch(prev => prev === branch ? null : branch);
-    if (!isDeselecting) {
-      const palace = palaceMap[branch];
-      if (palace) onPalaceSelect?.(palace);
-    }
+    onPalaceSelect?.(isDeselecting ? null : palaceMap[branch] ?? null);
   };
 
   // 三方四正
@@ -102,8 +117,8 @@ export default function ChartBoard({ chart, onStarSelect, onPalaceSelect, onSiHu
         chart={chart}
         view={timeView}
         liunianYear={liunianYear}
-        onViewChange={setTimeView}
-        onYearChange={setLiunianYear}
+        onViewChange={view => selectTime({ view, year: liunianYear })}
+        onYearChange={year => selectTime({ view: 'liunian', year })}
       />
 
       {/* 命盘标题 */}
@@ -192,8 +207,8 @@ export default function ChartBoard({ chart, onStarSelect, onPalaceSelect, onSiHu
           })()}
 
           <div className="text-[8px] text-center leading-relaxed font-mono" style={{ color: 'var(--t-faint)', opacity: 0.75 }}>
-            {chart.lunarInfo.lunarYear}·{chart.lunarInfo.isLeapMonth ? '闰' : ''}
-            {chart.lunarInfo.lunarMonth}·{chart.lunarInfo.lunarDay}
+            {lunarDate.lunarYear}·{lunarDate.isLeapMonth ? '闰' : ''}
+            {lunarDate.lunarMonth}·{lunarDate.lunarDay}
           </div>
         </motion.div>
 

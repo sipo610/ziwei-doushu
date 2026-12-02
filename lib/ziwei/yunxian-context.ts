@@ -1,5 +1,19 @@
 import type { Palace, ZiweiChart } from './types';
 
+/** Original lunar-year boundary for calendar age; older serialized charts retain a fallback. */
+export const calendarBirthYear = (chart: ZiweiChart) => chart.lunarInfo.rawCalendarDate?.lunarYear ?? chart.lunarInfo.lunarYear;
+
+/** 《紫微斗數全書》卷二〈安小限訣〉。从生年三合组起虚岁一，男顺女逆。 */
+export function smallLimitBranch(chart: ZiweiChart, nominalAge: number): number | null {
+  const natalBranch = chart.lunarInfo.yearBranch;
+  if (!Number.isInteger(natalBranch) || natalBranch < 0 || natalBranch > 11
+    || !Number.isInteger(nominalAge) || nominalAge < 1) return null;
+  // 索引依次是申子辰、巳酉丑、寅午戌、亥卯未四组三合。
+  const first = [10, 7, 4, 1][natalBranch % 4];
+  const step = chart.birthInfo.gender === 'male' ? 1 : -1;
+  return ((first + step * (nominalAge - 1)) % 12 + 12) % 12;
+}
+
 export type YunxianView = 'mingpan' | 'daxian' | 'liunian' | 'xiaoxian' | 'liuyue' | 'liuri' | 'liushi';
 
 /** 独立童限选择的专用 sentinel；-1 保留给“没有所属实际大限”。 */
@@ -27,13 +41,13 @@ export function getDaXianIndexForYear(chart: ZiweiChart, year: number): number {
   if (!Number.isFinite(year)) return -1;
   // UI 的 liunianYear 是农历流年。春节前出生者的农历生年可能比公历小 1，
   // 虚岁必须用农历年差，否则整组大限边界会晚一年。
-  return getDaXianIndexForAge(chart, Math.trunc(year) - chart.lunarInfo.lunarYear + 1);
+  return getDaXianIndexForAge(chart, Math.trunc(year) - calendarBirthYear(chart) + 1);
 }
 
 /** 大限起始虚岁换算为对应农历流年。 */
 export function getDaXianStartYear(chart: ZiweiChart, index: number): number | null {
   if (!isValidDaXianIndex(chart, index)) return null;
-  return chart.lunarInfo.lunarYear + chart.daXians[index].startAge - 1;
+  return calendarBirthYear(chart) + chart.daXians[index].startAge - 1;
 }
 
 /** 返回该大限完整对应的公历流年；正常大限恰好十年。 */
@@ -49,11 +63,11 @@ export function getDaXianYears(chart: ZiweiChart, index: number): number[] {
 export function getChildhoodYears(chart: ZiweiChart): number[] {
   const firstStartAge = chart.daXians[0]?.startAge;
   if (!Number.isFinite(firstStartAge) || firstStartAge <= 1) return [];
-  return Array.from({ length: firstStartAge - 1 }, (_, offset) => chart.lunarInfo.lunarYear + offset);
+  return Array.from({ length: firstStartAge - 1 }, (_, offset) => calendarBirthYear(chart) + offset);
 }
 
 export function isChildhoodYear(chart: ZiweiChart, year: number): boolean {
-  const age = Math.trunc(year) - chart.lunarInfo.lunarYear + 1;
+  const age = Math.trunc(year) - calendarBirthYear(chart) + 1;
   const firstStartAge = chart.daXians[0]?.startAge;
   return Number.isFinite(firstStartAge) && age >= 1 && age < firstStartAge;
 }
@@ -79,7 +93,7 @@ const CHILDHOOD_MING_OFFSET: Record<number, number> = {
 export function getChildhoodDaXianPalace(chart: ZiweiChart, year?: number): Palace | null {
   if (getChildhoodYears(chart).length === 0) return null;
   if (year != null) {
-    const age = Math.trunc(year) - chart.lunarInfo.lunarYear + 1;
+    const age = Math.trunc(year) - calendarBirthYear(chart) + 1;
     if (age in CHILDHOOD_MING_OFFSET) {
       const branch = ((chart.mingGongBranch + CHILDHOOD_MING_OFFSET[age]) % 12 + 12) % 12;
       return chart.palaces.find((p) => p.branch === branch) ?? null;

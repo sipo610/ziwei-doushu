@@ -2,7 +2,7 @@ import { Lunar } from 'lunar-javascript';
 import { BRANCHES, STEMS } from '../constants';
 import { getSiHuaByStem, getYearBranchIndex, getYearStemIndex } from '../sihua';
 import type { Palace, SiHua, ZiweiChart } from '../types';
-import { getDaXianIndexForYear, isChildhoodYear } from '../yunxian-context';
+import { calendarBirthYear, getDaXianIndexForYear, isChildhoodYear } from '../yunxian-context';
 import { isValidGregorianDate } from '../true-solar-time';
 import type { Layer, TransformPath } from './engine';
 
@@ -70,7 +70,7 @@ export function borrowReference(chart:ZiweiChart, palace:Palace) {
 }
 
 export function buildDynamicFrame(chart:ZiweiChart,year:number,profile:TimingProfile,asOfDate?:string) {
-  if(!Number.isInteger(year)||year<chart.lunarInfo.lunarYear||year>2099) throw new RangeError('invalid lunar flow year (up to 2099)');
+  if(!Number.isInteger(year)||year<calendarBirthYear(chart)||year>2099) throw new RangeError('invalid lunar flow year (up to 2099)');
   if(!Object.hasOwn(TIMING_PROFILES,profile)) throw new RangeError('invalid timing profile');
   if(asOfDate!==undefined&&!isCivilIso(asOfDate)) throw new RangeError('invalid as-of civil date');
   if(chart.birthInfo.timeUnknown||chart.palaces.length!==12||
@@ -128,7 +128,7 @@ export function buildDynamicFrame(chart:ZiweiChart,year:number,profile:TimingPro
     annual:{status:timedTransforms?'COMPUTED':'DISABLED_BY_PROFILE',paths:paths.filter(p=>p.layer==='annual')},
   };
   return {
-    year,civilYears:[Number(start.slice(0,4)),Number(last.slice(0,4))],age:year-chart.lunarInfo.lunarYear+1,
+    year,civilYears:[Number(start.slice(0,4)),Number(last.slice(0,4))],age:year-calendarBirthYear(chart)+1,
     solarAge:{start:ageOn(start,birthDate),endInclusive:ageOn(last,birthDate),leapBirthday:'march-1-in-common-years'},
     timingProfile:profile,period:{start,endExclusive,calendarStart:yearStart,asOfDate:asOfDate??null,status:periodStatus},
     decade:span&&decade?{status:'DECADE' as const,palace:span.palaceName,branch:span.palaceBranch,stem:decade.stem,

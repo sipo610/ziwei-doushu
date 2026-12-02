@@ -267,6 +267,8 @@ export function getLunarInfo(
     yearStem,
     yearBranch,
     isLeapMonth: effective.isLeapMonth,
+    rawCalendarDate: { lunarYear:Number(lunar.getYear()), lunarMonth:Math.abs(effective.rawLunarMonth),
+      lunarDay:effective.rawLunarDay, isLeapMonth:effective.rawLunarMonth < 0 },
     fourPillars,
     fourPillarsLunar,
   };
@@ -553,7 +555,7 @@ export function generateChart(
   const lunarInfo = getLunarInfo(year, month, day, hour, leapMode);
   const currentAge = opts?.asOfLunarYear === undefined
     ? astrolabe.horoscope().age.nominalAge
-    : opts.asOfLunarYear - lunarInfo.lunarYear + 1;
+    : opts.asOfLunarYear - (lunarInfo.rawCalendarDate?.lunarYear ?? lunarInfo.lunarYear) + 1;
   if (!Number.isInteger(currentAge)) throw new Error('invalid nominal age from iztro');
 
   palaces.forEach(p => {

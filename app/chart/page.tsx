@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import BirthForm from '@/components/BirthForm';
-import ChartBoard from '@/components/ChartBoard';
+import ChartBoard, { firstChartTime, type ChartTimeSelection } from '@/components/ChartBoard';
 import AuditedReading from '@/components/AuditedReading';
 import { generateChart } from '@/lib/ziwei/algorithm';
 import type { BirthInfo, ZiweiChart, Palace } from '@/lib/ziwei/types';
@@ -19,6 +19,7 @@ import type { BirthInfo, ZiweiChart, Palace } from '@/lib/ziwei/types';
 export default function ChartPage() {
   const [chart, setChart] = useState<ZiweiChart | null>(null);
   const [selectedPalace, setSelectedPalace] = useState<Palace | null>(null);
+  const [timeSelection, setTimeSelection] = useState<ChartTimeSelection | null>(null);
   const [timeUnknown,setTimeUnknown] = useState(false);
 
   // ── 未起盘：展示出生信息表单 ──
@@ -41,11 +42,12 @@ export default function ChartPage() {
   }
 
   // ── 已起盘：命盘 + 解读 ──
+  const time = timeSelection ?? firstChartTime(chart);
   return (
     <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 16px' }}>
       <button
         type="button"
-        onClick={() => { setChart(null); setSelectedPalace(null); }}
+        onClick={() => { setChart(null); setSelectedPalace(null); setTimeSelection(null); }}
         style={{
           marginBottom: 16, padding: '6px 14px', cursor: 'pointer',
           border: '1px solid #ccc', borderRadius: 8, background: 'transparent',
@@ -60,8 +62,8 @@ export default function ChartPage() {
           gap: 20, marginTop: 16, alignItems: 'start',
         }}
       >
-        <ChartBoard chart={chart} onPalaceSelect={setSelectedPalace} />
-        <AuditedReading chart={chart} selectedPalace={selectedPalace} />
+        <ChartBoard chart={chart} onPalaceSelect={setSelectedPalace} timeSelection={time} onTimeSelection={setTimeSelection} />
+        <AuditedReading chart={chart} selectedPalace={selectedPalace} timeSelection={time} />
       </div>
     </main>
   );

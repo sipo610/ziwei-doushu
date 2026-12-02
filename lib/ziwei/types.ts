@@ -31,11 +31,13 @@ export interface BirthInfo {
 
 export interface LunarInfo {
   lunarYear: number;
-  lunarMonth: number;    // positive = normal, negative = leap month
+  lunarMonth: number;    // effective month used by the selected chart policy
   lunarDay: number;
   yearStem: number;      // 0-9 (甲乙丙丁戊己庚辛壬癸)
   yearBranch: number;    // 0-11 (子丑寅卯辰巳午未申酉戌亥)
   isLeapMonth: boolean;
+  /** 公历转换所得原始农历日期，独立于命盘归月口径；旧缓存可缺失。 */
+  rawCalendarDate?: { lunarYear:number; lunarMonth:number; lunarDay:number; isLeapMonth:boolean };
   /** 节气四柱（年/月/日/时柱），如 ["壬午","壬子","壬戌","庚戌"] */
   fourPillars?: [string, string, string, string];
   /** 非节气四柱（农历口径：正月初一换年 + 农历月，与紫微同历法）——节气交界日其月柱会与 fourPillars 不同 */

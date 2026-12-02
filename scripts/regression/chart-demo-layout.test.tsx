@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import ChartBoard from '../../components/ChartBoard';
+import ChartBoard, { firstChartTime } from '../../components/ChartBoard';
 import AuditedReading from '../../components/AuditedReading';
 import TimeNav from '../../components/TimeNav';
 import { generateChart } from '../../lib/ziwei/algorithm';
@@ -29,7 +29,7 @@ const stubRequire = (name: string) => {
     const i = stateIndex++;
     return [i < state.length ? state[i] : typeof initial === 'function' ? initial() : initial, () => {}];
   } };
-  if (name === '@/components/ChartBoard') return { default: ChartBoard };
+  if (name === '@/components/ChartBoard') return { default: ChartBoard, firstChartTime };
   if (name === '@/components/AuditedReading') return { default: AuditedReading };
   if (name === '@/components/TimeNav') return { default: TimeNav };
   if (name === '@/components/BirthForm') return { default: () => null };
@@ -49,3 +49,16 @@ assert.match(html, /class="[^"]*overflow-y-auto[^"]*overscroll-contain[^"]*min-h
 assert.equal((html.match(/class="flex-shrink-0 /g) ?? []).length, 2,
   'heading and event status must stay visible');
 console.log('Chart demo has one real time navigation and bounded-panel/scroll-child styles');
+
+assert.equal(firstChartTime(chart,new Date(2027,0,2)).year,2026);
+assert.equal(firstChartTime(chart,new Date(2027,1,6)).year,2027);
+const annual = renderToStaticMarkup(<AuditedReading chart={chart} selectedPalace={null}
+  timeSelection={{view:'liunian',year:2027}} />);
+const decade = renderToStaticMarkup(<AuditedReading chart={chart} selectedPalace={null}
+  timeSelection={{view:'daxian',year:2027}} />);
+assert.match(annual,/2027 年度解读/);
+assert.match(annual,/小限在/);
+assert.match(annual,/下载年度解读/);
+assert.match(decade,/大限解读/);
+assert.doesNotMatch(decade,/小限在/);
+console.log('Annual and decadal panels follow the chart time context');

@@ -26,3 +26,24 @@ python scripts/audit/solar-reference.py YYYY-MM-DDT17:00 Asia/Shanghai LONGITUDE
 ```
 
 最后一个命令中日期、角度与 TT−UTC 均为输入参数，示例偏移只适用于相应日期。新增入口拒绝覆盖输出目录。包含个人输入、真实分支与盲样对照的文件只在私包内。公开源码中只有替代案例。使用相同版本、输入、盲种子即可复现所有哈希，实测跨进程主机时区也是逐字节相同。分享给第三方时只给无对照信息的盲样，不附原盘、个人输入、私种子和对应表。
+
+## V3 双盘
+
+在仓库根目录执行。需要 Node 22.15+、Python 3 及系统 IANA 时区数据库。完整私有交付包的输入与种子放在 private-repro。
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run typecheck
+npm test
+NEXT_TELEMETRY_DISABLED=1 npm run build -- --webpack
+ZIWEI_BLIND_SEED="$(cat /path/private-repro/BLIND_SEED_PRIVATE.txt)" \
+  node --import tsx scripts/audit/run-v3.ts /path/private-repro/INPUT_PRIVATE.json /tmp/ziwei-v3-new
+```
+
+复核 FREEZE.json 所列的 SHA-256。另存 LOCKED_PREDICTIONS.json 的散列，评分时传入独立保存的值。病例身份表和种子归保管人。
+
+```sh
+node --import tsx scripts/audit/score-v3-blind.ts LOCKED_PREDICTIONS.json RECORDED_SHA256 OBSERVATIONS.json
+```
+
+观察文件字段为 revealedAt、custodian、observations。每条 observation 指定窗口索引 window 与 PRESENT、ABSENT 或 UNKNOWN。先明确每种事件的编码规则、最大时窗、时间分块和对照假设并冻结；既往已披露事历的分析选 RETROSPECTIVE。V3 的冻结文件没有正式事件定义与断言，评分因此返回 NO_ELIGIBLE_NON_ABSTAINING_PREDICTIONS。

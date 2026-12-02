@@ -16,6 +16,7 @@ const PatternLevelStyle = {
 };
 
 export default function ChartSummary({ chart }: ChartSummaryProps) {
+  const lunarDate = chart.lunarInfo.rawCalendarDate ?? chart.lunarInfo;
   const patterns = detectPatterns(chart);
   const { stars: mingStars, keywords, nature } = getMingGongSummary(chart);
   const currentDx = chart.daXians[chart.currentDaXianIndex];
@@ -100,8 +101,8 @@ export default function ChartSummary({ chart }: ChartSummaryProps) {
           style={{ borderTop: '1px solid var(--t-border)', color: 'var(--t-faint)' }}>
           <span>公历 {chart.birthInfo.year}-{chart.birthInfo.month}-{chart.birthInfo.day}</span>
           <span>
-            农历 {chart.lunarInfo.lunarYear}年{chart.lunarInfo.isLeapMonth ? '闰' : ''}
-            {chart.lunarInfo.lunarMonth}月{chart.lunarInfo.lunarDay}日
+            农历 {lunarDate.lunarYear}年{lunarDate.isLeapMonth ? '闰' : ''}
+            {lunarDate.lunarMonth}月{lunarDate.lunarDay}日
           </span>
           <span>{STEMS[chart.lunarInfo.yearStem]}{BRANCHES[chart.lunarInfo.yearBranch]}年 · {BRANCHES[chart.birthInfo.hour]}时</span>
           <span>命宫{BRANCHES[chart.mingGongBranch]} · 身宫{BRANCHES[chart.shenGongBranch]}</span>

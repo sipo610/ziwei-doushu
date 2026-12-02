@@ -1,6 +1,7 @@
 'use client';
 import { motion } from 'framer-motion';
 import { STEMS, SI_HUA_TABLE } from '@/lib/ziwei/constants';
+import { calendarBirthYear } from '@/lib/ziwei/yunxian-context';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 
 export type TimeView = 'mingpan' | 'daxian' | 'liunian';
@@ -10,6 +11,7 @@ interface TimeNavProps {
   view: TimeView;
   liunianYear: number;
   onViewChange: (view: TimeView) => void;
+  /** Select a year and enter the annual view in a single action. */
   onYearChange: (year: number) => void;
 }
 
@@ -118,7 +120,10 @@ export default function TimeNav({
           {/* 年份 +/- */}
           <div className="flex items-center gap-0.5">
             <button
-              onClick={e => { e.stopPropagation(); onYearChange(liunianYear - 1); if (view !== 'liunian') onViewChange('liunian'); }}
+              type="button"
+              aria-label="上一流年"
+              disabled={liunianYear <= calendarBirthYear(chart)}
+              onClick={() => onYearChange(liunianYear - 1)}
               className="text-[9px] w-4 h-4 flex items-center justify-center rounded"
               style={{ color: 'var(--t-faint)' }}
             >
@@ -132,7 +137,10 @@ export default function TimeNav({
               {liunianYear}
             </span>
             <button
-              onClick={e => { e.stopPropagation(); onYearChange(liunianYear + 1); if (view !== 'liunian') onViewChange('liunian'); }}
+              type="button"
+              aria-label="下一流年"
+              disabled={liunianYear >= 2099}
+              onClick={() => onYearChange(liunianYear + 1)}
               className="text-[9px] w-4 h-4 flex items-center justify-center rounded"
               style={{ color: 'var(--t-faint)' }}
             >
