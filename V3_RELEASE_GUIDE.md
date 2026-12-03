@@ -70,3 +70,7 @@ node scripts/regression/v3-browser-smoke.cjs http://127.0.0.1:3000 ./browser-res
 ```
 
 [发布验收](Ziwei-V3-Release-Validation.md) 记录实际结果。`verification/current` 保存本次日志和合成输入证据。`verification/archive` 保存既有验证记录，其中有过往个案和历史对照，请在转发前按需删除该档案目录。通用运行入口仅读使用者当前给出的参数。
+
+## 恢复原作者十三维本命
+
+以[复验报告](V3_NATAL_BASELINE.md)中的本机启动方式启用，或在通用导出末尾加 `--with-upstream`。原作者本命成品与 V3 运限和文献核验分别读取。

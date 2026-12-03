@@ -8,6 +8,7 @@ import { civilIso, DEFAULT_TIMING_PROFILE } from '@/lib/ziwei/interpretation/dyn
 import { getDaXianStartYear } from '@/lib/ziwei/yunxian-context';
 import type { Palace, ZiweiChart } from '@/lib/ziwei/types';
 import type { ChartTimeSelection } from './ChartBoard';
+import UpstreamNatalReading from './UpstreamNatalReading';
 
 function downloadMarkdown(filename: string, markdown: string) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
@@ -23,9 +24,17 @@ export default function AuditedReading({ chart, selectedPalace, timeSelection }:
 }) {
   const palace = selectedPalace ?? chart.palaces.find(p=>p.isMingGong);
   if (!palace || chart.birthInfo.timeUnknown) return <p>UNKNOWN · 缺少命宫或时辰数据。</p>;
-  if (chart.calculationProfile?.brightnessSchool !== 'QS') return <p>UNKNOWN · 当前流派配置未接入全书 V3 规则。</p>;
-  const inference = natalInterpretation(chart);
   const mode = timeSelection?.view;
+  const {year, month, day, hour, gender} = chart.birthInfo;
+  const reader = <UpstreamNatalReading key={[year,month,day,hour,gender,chart.calculationProfile?.leapMonth].join(':')}
+    chart={chart} download={downloadMarkdown} />;
+  if (chart.calculationProfile?.brightnessSchool !== 'QS') {
+    return <aside className="h-[min(44rem,80dvh)] overflow-y-auto p-4">
+      {mode !== 'daxian' && mode !== 'liunian' && reader}
+      <p>当前亮度配置未接入全书 V3 规则。</p>
+    </aside>;
+  }
+  const inference = natalInterpretation(chart);
   if (timeSelection && (mode === 'daxian' || mode === 'liunian')) {
     const year = mode === 'daxian' ? getDaXianStartYear(chart, chart.currentDaXianIndex) : timeSelection.year;
     if(year === null || year > 2099) return <p role="status">当前大限不在可读的运限范围。</p>;
@@ -69,6 +78,8 @@ export default function AuditedReading({ chart, selectedPalace, timeSelection }:
         <button type="button" onClick={downloadNatal}>下载命盘与本命解读</button>
       </div>
       <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 space-y-3 p-4">
+        {reader}
+        <h3 className="font-bold">V3 盘面与文献核验</h3>
         <p>{palaceReadingLine(chart,palace)}</p>
         <details>
           <summary>查看四宫会照</summary>
